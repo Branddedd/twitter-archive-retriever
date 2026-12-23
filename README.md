@@ -1,8 +1,8 @@
 # Twitter Archive Retriever
 
-**Search and browse public X/Twitter posts and media preserved by the Wayback Machine.** Enter a username, follow the archive job, then search recovered post text and browse available photos or video previews.
+Twitter Archive Retriever is a web app that uses a configured Wayback Machine MCP connector to find and index archived X/Twitter posts. Enter a username or profile URL to search recovered text, filter by keywords, export results, and browse available media. The indexed public archive can also support content analysis, while retaining the original capture links and timestamps for context.
 
-Deleted posts can be found only when a public Wayback capture exists. This app cannot access protected accounts, private posts, or content that was never archived.
+Posts captured while an account was public may remain recoverable even if the posts were later deleted or the account was later deactivated or made private. Recovery is not guaranteed or complete: the app can only return material Wayback captured that remains retrievable. It cannot access posts that were private when published or content that was never archived.
 
 ## How an archive search works
 
@@ -18,7 +18,7 @@ Wayback requests can fail temporarily. Archive tasks are instructed to refresh o
 - **Username-only input:** Accepts a handle, `@handle`, or supported X/Twitter profile URL.
 - **Searchable archive:** Search post text, account names, status IDs, and source URLs. Filter by account, capture date, and text availability.
 - **Capture provenance:** View capture timestamps, original URLs, Wayback replay links, and unavailable-capture notes.
-- **Media library:** Browse available photo previews and video preview frames, filter by account or media type, and follow source links when present.
+- **Media library:** Browse recovered photos and video preview frames, filter by account or media type, and follow source links when present. GIFs and other formats are available only when captured and supported by the current retrieval workflow.
 - **CSV export:** Export the archive records matching the current search and filters.
 - **Background processing:** Track archive task status while the site continues to serve existing collections.
 - **Persistent additions:** Store completed account results in the project's managed database so they remain searchable after a restart.
@@ -82,6 +82,7 @@ GitHub stores the project source. A push does not by itself make the website pub
 ## Limits and data handling
 
 - Results depend on what the Wayback Machine captured and what can be retrieved later. Missing captures and media remain gaps; the app does not invent them.
-- The workflow covers public archive captures. It does not retrieve private or protected X/Twitter content.
+- A public-era capture may show a post that was later deleted or an account that was later deactivated or made private; this does not provide access to content that was private when posted.
+- The archive can be incomplete, and media recovery depends on saved assets and supported formats. Do not treat the results as a complete or authoritative account history.
 - The current submission limit is shared across site visitors: one active job and five new jobs in a rolling 24-hour period.
 - The Manus API key stays on the server and must never be exposed in client code, committed files, or browser responses.
