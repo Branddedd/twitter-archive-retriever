@@ -11,9 +11,10 @@ Provide a Manus-managed Wayback archive service that people can use entirely thr
 - Show capture timestamps, original/source URLs, Wayback replay links, and availability outcomes. Keep capture-level rows distinct from unique-post counts.
 - Provide a separate media library with visual previews, photo/video labels, related source/capture links when available, and existing package downloads.
 - Export the currently filtered archive rows as CSV.
-- Accept a public X/Twitter profile URL directly in the website. Validate and submit it to a server-side Manus Open API task using the Wayback MCP connector available to that API task.
+- Accept a public X/Twitter username by itself (optionally prefixed with `@`) or a profile URL. Normalize it to `https://twitter.com/{username}` and submit it to a server-side Manus Open API task using the Wayback MCP connector available to that API task.
 - Show the task's real processing state in the website. On successful completion, ingest its structured results into persistent project data so the account's indexed records and available media appear in search and the media library.
 - Preserve unavailable captures as labeled gaps; do not invent post text or media.
+- Retry transient Wayback retrieval failures by refreshing or reopening the capture for up to two additional attempts before marking it unavailable. If a failed URL contains `*`, also try it without the asterisk; do not retry indefinitely.
 - Enforce server-side submission limits so anonymous or shared access cannot create unbounded tasks.
 - Keep source provenance and coverage limits visible. Work on mobile and desktop with stable routes for archive and media views.
 

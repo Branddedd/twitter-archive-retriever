@@ -67,17 +67,23 @@ async function waybackConnector() {
   return item.id as string;
 }
 
-function canonicalProfile(value: unknown) {
+export function canonicalProfile(value: unknown) {
   if (typeof value !== "string" || value.length > 500) return null;
-  try {
-    const url = new URL(value.trim());
-    const host = url.hostname.toLowerCase().replace(/^www\./, "");
-    const parts = url.pathname.split("/").filter(Boolean);
-    if (url.protocol !== "https:" || !["x.com", "twitter.com"].includes(host) || parts.length !== 1) return null;
-    const handle = parts[0].replace(/^@/, "");
-    if (!/^[A-Za-z0-9_]{1,15}$/.test(handle) || ["home", "explore", "search", "i", "hashtag"].includes(handle.toLowerCase())) return null;
-    return { handle, url: `https://x.com/${handle}` };
-  } catch { return null; }
+  const input = value.trim();
+  let handle: string;
+  if (/^@?[A-Za-z0-9_]{1,15}$/.test(input)) {
+    handle = input.replace(/^@/, "");
+  } else {
+    try {
+      const url = new URL(input);
+      const host = url.hostname.toLowerCase().replace(/^www\./, "");
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (url.protocol !== "https:" || !["x.com", "twitter.com"].includes(host) || parts.length !== 1) return null;
+      handle = parts[0].replace(/^@/, "");
+    } catch { return null; }
+  }
+  if (!/^[A-Za-z0-9_]{1,15}$/.test(handle) || ["home", "explore", "search", "i", "hashtag"].includes(handle.toLowerCase())) return null;
+  return { handle, url: `https://twitter.com/${handle}` };
 }
 
 function publicJob(row: any) {
@@ -127,7 +133,7 @@ export function registerArchiveManusRoutes(app: Express) {
 
   app.post("/api/archive/jobs", async (req: Request, res: Response) => {
     const profile = canonicalProfile(req.body?.profileUrl);
-    if (!profile) return sendError(res, 400, "Enter a public X/Twitter profile URL such as https://x.com/account.");
+    if (!profile) return sendError(res, 400, "Enter a valid X/Twitter username or profile URL, such as username or https://twitter.com/username.");
     const db = await getDb();
     if (!db) return sendError(res, 503, "The archive service database is not available yet.");
     try {
@@ -146,7 +152,7 @@ export function registerArchiveManusRoutes(app: Express) {
           title: `Wayback archive: @${profile.handle}`,
           share_visibility: "private",
           message: {
-            content: `Process this public X/Twitter profile for the Wayback Archive Explorer: ${profile.url}\n\nUse the connected Wayback Machine MCP. Find archived status URLs, retrieve available archived post text and capture timestamps, and identify recoverable photos/videos. Preserve capture-only or unavailable entries without inventing text. Return a complete machine-readable index in the required structured output: one records[] entry per archived status/capture, each with its original URL and Wayback replay URL where available; return media[] entries with a browser-loadable preview URL (for videos prefer a recovered preview frame), kind, post text, and related source links. Include coverage limitations honestly. Do not claim an asset was recovered if it could not be loaded.`,
+            content: `Process this public X/Twitter profile for the Wayback Archive Explorer: ${profile.url}\n\nUse the connected Wayback Machine MCP. Find archived status URLs, retrieve available archived post text and capture timestamps, and identify recoverable photos/videos. Wayback retrieval failures can be transient: before marking a capture unavailable, refresh or reopen it and retry up to 2 additional times (3 attempts total), using a short pause when supported. If a failed URL contains an asterisk (*), also retry a version with the asterisk removed. Do not retry indefinitely; only label the capture unavailable after these bounded retries fail, and note the retry outcome. Preserve capture-only or unavailable entries without inventing text. Return a complete machine-readable index in the required structured output: one records[] entry per archived status/capture, each with its original URL and Wayback replay URL where available; return media[] entries with a browser-loadable preview URL (for videos prefer a recovered preview frame), kind, post text, and related source links. Include coverage limitations honestly. Do not claim an asset was recovered if it could not be loaded.`,
             connectors: [connectorId],
           },
           structured_output_schema: resultSchema,

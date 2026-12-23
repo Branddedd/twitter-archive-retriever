@@ -130,8 +130,9 @@ export default function Home() {
               <div className="account-request">
                 <div className="request-heading"><Sparkles size={15} /><span>ADD AN ACCOUNT</span></div>
                 <p>Run a Wayback archive search with Manus and add the results to this index.</p>
-                <label className="sr-only" htmlFor="profile-link">Twitter or X profile link</label>
-                <input id="profile-link" className="request-input" value={profileUrl} onChange={(e) => { setProfileUrl(e.target.value); setRequestMessage(""); }} placeholder="https://x.com/account" />
+                <label className="sr-only" htmlFor="profile-link">X/Twitter username or profile URL</label>
+                <input id="profile-link" className="request-input" value={profileUrl} onChange={(e) => { setProfileUrl(e.target.value); setRequestMessage(""); }} placeholder="username or @username" />
+                <small className="request-footnote">A username is sent to the archive AI as https://twitter.com/username.</small>
                 <button className="request-button" onClick={startArchiveJob} disabled={!profileUrl.trim() || submitting || waybackAvailable === false || job?.status === "running" || job?.status === "waiting"}>{submitting ? "Starting Manus…" : "Start archive search"}</button>
                 {waybackAvailable === false && <p className="request-status" role="status">The Wayback MCP is not available to website-triggered Manus tasks right now.</p>}
                 {requestMessage && <p className={`request-status ${job?.status === "completed" ? "success" : ""}`} role="status">{requestMessage}</p>}
