@@ -2,30 +2,36 @@
 
 ## Architecture
 
-The site uses the existing Manus-managed React 19 / TypeScript / Vite starter as a static app on the initialized port 3000. Server and database remain disabled. Stable routes are `/` for search/browse and `/media` for the visual media library; publish their route manifest in `client/public/manus-routes.json` before starting Preview.
+The app retains its React 19 / TypeScript / Vite client, existing archive and media routes, responsive archive-observatory visual design, and checked-in source snapshots. The existing Express server becomes the application host for both Vite development and the production-built client. Backend routes under `/api/archive/*` validate profile submissions, create Manus Open API tasks, expose bounded task progress, and return newly indexed data to the existing search/media views.
 
-The supplied CSV indexes and archive-link inventories are retained in `source-data/` and normalized by `scripts/build_archive_data.py` into UTF-8 JSON under `client/public/data/`. The browser fetches that bundle once and filters/paginates records locally. Text indexes are joined to account link inventories by post ID so replay links use Wayback's rendered page URL, not raw JSON replay. Capture inventory rows remain explicit records. Search uses text, handle, URLs and IDs; date filters use capture date (UTC), which exists even when a source post date is missing. CSV export serializes the current filtered result set in-browser.
+The server calls Manus Open API with the protected `MANUS_OPEN_API_KEY`. It discovers the user's API-visible connectors and requires the Wayback MCP connector to be present before accepting a crawl. Each task explicitly attaches that connector. The server never returns the API key or a full connector inventory to the browser. If the Wayback MCP is unavailable to API-created tasks, submissions stop with an actionable notice; do not silently switch to direct CDX scraping.
 
-A compact media manifest and browser-sized preview images power the media page. The generated gallery has 314 individual asset previews (261 photos and 53 video frames); contact sheets in the ZIPs are not counted as individual assets. The three original packages stay in Manus project public object storage and are never copied into the static build or Git. Stable package addresses are `/manus-storage/public/a7ubmama_wayback_media_package_f33cee4e.zip`, `/manus-storage/public/choocolateramen_wayback_media_package_b021db83.zip`, and `/manus-storage/public/swaglcious_wayback_media_package_08e23d87.zip`.
+The archive baseline remains the normalized JSON generated from retained CSVs in `source-data/`. New Manus task results are returned in a strict structured-output schema and stored additively in the managed MySQL database: task/job state, account collection metadata, archive records, and returned media metadata. New records are merged with baseline data in the client for keyword/date filtering and CSV export. Database updates use idempotent keys so a completed Manus result cannot create duplicate records on a retry. Media previews use the URLs or files returned by the Manus task, with failures labeled rather than represented as successful recoveries.
 
-New-account handling is intentionally Manus-assisted rather than a browser-to-MCP integration. The website URL field creates a complete request string and copies it to the clipboard; the user pastes it into the current Manus project chat, where the Wayback tools can run. When that task returns a processed CSV/media result, Manus updates `source-data/`, reruns the import/generation steps, adds previews/manifest entries and (if needed) uploads the media ZIP, so the collection becomes searchable in the same site. The web app itself does not call Wayback endpoints, Manus APIs, or task-scoped MCP tools. Do not present the copy action as a crawl or claim that background processing has started.
+The browser submits only a normalized public profile URL. Express starts the asynchronous Manus task and records its task ID; the page polls the app's job endpoint for status and completion, not Manus directly. Server polling is bounded/cached, task responses are validated before ingestion, and submission limits cap active and daily requests. The managed database persists the job and results across restarts.
 
-No additional services, login, database, app secrets, runtime dependencies, or persistent job queue are required. The Manus relationship is the bound Webdev project and its connected project chat workflow, not an embedded chat-agent runtime.
+The previously static starter already contains Express, Drizzle/MySQL, migration scaffolding, a production Dockerfile, and both static and server entry points. Enable the managed server and database, use `pnpm dev` in Preview, and serve the Vite-built client from the Express production container. Keep `/` and `/media` listed in `client/public/manus-routes.json`. Database schema changes are additive migrations and are tested in an isolated database because Preview and any later published app share the managed database.
 
-## Design options considered
+The platform's project API secret is created through the protected `MANUS_OPEN_API_KEY` input flow and read only by the server process. Keep the app unpublished; automatic publication remains off. A later public release needs a separate visibility and abuse-control review because Manus API usage is billed to the project owner's access.
 
-- **Archive observatory / editorial records desk — 0.07:** A warm-paper, ink-and-oxblood archive interface with compact catalog metadata, practical search controls, and quiet Wayback-inspired visual cues.
-- **Night-shift data terminal — 0.04:** A dark, high-density operations console with electric accents and graph-like capture signals.
-- **Early-web scrapbook — 0.03:** A playful, nostalgic browser-era collage with saturated buttons, dotted rules, and archival clippings.
+The three existing media packages remain in Manus public project object storage and outside Git/static build. The site retains evidence-focused notes for unavailable text, missing post dates, duplicate captures, and the distinction between searchable text indexes and archive-only inventories.
 
-## Chosen direction: Archive observatory / editorial records desk
+## Data and API flow
+
+1. Visitor enters an X/Twitter profile URL; server canonicalizes a valid `twitter.com` or `x.com` profile and checks submission limits.
+2. Server confirms the Wayback MCP connector is available to the configured Manus Open API identity, then creates a Manus task with the connector and archive-processing instructions.
+3. Server stores a job row and returns a site-local job ID. The browser polls that job; the server throttles Manus status reads and reports only sanitized status/messages.
+4. Once the API task has stopped and no background job remains, server reads its structured-output result, validates it, and idempotently persists collection, archive rows, and media metadata.
+5. Archive and media loaders combine persisted additions with the original project snapshot. All existing search, filters, links, previews, and CSV export continue to work across both.
+
+## Design direction (retained)
 
 - **Design movement:** Contemporary digital humanities archive—quietly editorial, but built for repeated search rather than passive reading.
 - **Core principles:** Evidence before ornament; account context stays visible; text and capture metadata remain scannable; gaps are labeled as carefully as recovered content.
 - **Color philosophy:** Paper and charcoal create a restrained reading surface; oxblood recalls the archive brand and highlights actions; muted sage is reserved for recovered states, while pale amber labels partial coverage.
 - **Layout paradigm:** A narrow account index anchors the left edge on wide screens, with a broad records/work area and a small collection-status rail; on mobile the account picker and filters stack above results.
 - **Signature elements:** A framed Wayback wordmark tile; fine capture-time rules and timeline ticks; compact status pills for readable, unavailable, and inventory-only records.
-- **Interaction philosophy:** Search responds immediately with explicit counts; active filters are visible and removable; source URLs stay first-class and open in a new tab. The new-account helper explicitly tells the user to paste its copied request into Manus chat.
+- **Interaction philosophy:** Search responds immediately with explicit counts; active filters are visible and removable; source URLs stay first-class and open in a new tab. The add-account form now starts and tracks processing directly in the website.
 - **Animation:** Limit motion to short opacity/height transitions for filter panels and image-detail overlays. Respect reduced-motion preferences. Do not animate archive numbers.
 - **Typography:** Use the system sans stack for UI and a clear system serif for the large editorial headline; use tabular numerals and compact mono/sans metadata for timestamps and URLs. No external font dependency.
 - **Brand essence:** “A calm research desk for finding and reviewing records preserved in the Wayback archive.” Personality: meticulous, legible, grounded.

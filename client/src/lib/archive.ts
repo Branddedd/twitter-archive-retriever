@@ -57,11 +57,22 @@ let archiveRequest: Promise<ArchivePayload> | undefined;
 let mediaRequest: Promise<MediaPayload> | undefined;
 
 export function loadArchiveData() {
-  archiveRequest ??= fetch("/data/archive-records.json")
-    .then((response) => {
+  archiveRequest ??= Promise.all([
+    fetch("/data/archive-records.json").then((response) => {
       if (!response.ok) throw new Error(`Archive data could not be loaded (${response.status}).`);
       return response.json() as Promise<ArchivePayload>;
-    })
+    }),
+    fetch("/api/archive/data").then((response) => response.ok ? response.json() : { records: [], collections: [] }).catch(() => ({ records: [], collections: [] })),
+  ]).then(([base, added]) => {
+    const combined = [...base.collections];
+    for (const collection of added.collections ?? []) {
+      const index = combined.findIndex((item) => item.handle === collection.handle);
+      if (index < 0) combined.push(collection);
+      else combined[index] = { ...combined[index], rowCount: combined[index].rowCount + collection.rowCount, readableCount: combined[index].readableCount + collection.readableCount, unavailableTextCount: combined[index].unavailableTextCount + collection.unavailableTextCount };
+    }
+    const records = [...base.records, ...(added.records ?? [])];
+    return { ...base, records, collections: combined, recordCount: records.length, readableTextCount: records.filter((item) => item.hasText).length };
+  })
     .catch((error) => {
       archiveRequest = undefined;
       throw error;
@@ -70,16 +81,24 @@ export function loadArchiveData() {
 }
 
 export function loadMediaData() {
-  mediaRequest ??= fetch("/data/media-manifest.json")
-    .then((response) => {
+  mediaRequest ??= Promise.all([
+    fetch("/data/media-manifest.json").then((response) => {
       if (!response.ok) throw new Error(`Media list could not be loaded (${response.status}).`);
       return response.json() as Promise<MediaPayload>;
-    })
+    }),
+    fetch("/api/archive/data").then((response) => response.ok ? response.json() : { media: { assets: [] } }).catch(() => ({ media: { assets: [] } })),
+  ]).then(([base, added]) => ({ assetCount: base.assetCount + (added.media?.assets?.length ?? 0), assets: [...base.assets, ...(added.media?.assets ?? [])] }))
     .catch((error) => {
       mediaRequest = undefined;
       throw error;
     });
   return mediaRequest;
+}
+
+export function refreshArchiveData() {
+  archiveRequest = undefined;
+  mediaRequest = undefined;
+  return Promise.all([loadArchiveData(), loadMediaData()]);
 }
 
 export function formatCapture(timestamp: string) {

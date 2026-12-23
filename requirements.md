@@ -2,23 +2,25 @@
 
 ## Product goal
 
-Build a searchable, Manus-managed home for the existing Wayback archive project. Visitors can find posts and captures across account collections, inspect original and Wayback links, browse recovered media, and download available packages. For a new account, the user can enter an X/Twitter profile URL in the site, copy a ready-to-send processing request, and paste it into this project's Manus chat. Manus then performs the Wayback lookup and processing and adds the resulting records/media to the project.
+Provide a Manus-managed Wayback archive service that people can use entirely through the website. They can search the four existing collections, browse recovered media, and submit another public X/Twitter account from the site. Manus performs the requested archive work behind the scenes; the visitor does not need to open Manus chat or copy a prompt.
 
 ## In-scope behavior
 
 - Summarize the four existing collections, their row counts, text coverage, capture-date ranges, media counts, and known gaps.
 - Browse all accounts or one account; search post text, account, URL, and record identifier; filter by capture date and text availability.
-- Show the capture timestamp, original/source URL, Wayback replay link, and availability outcome for each record. Keep capture-level rows distinct from unique post counts.
-- Provide a separate media library with visual previews, photo/video labels, related source/capture links when the archive manifest contains them, and package downloads.
+- Show capture timestamps, original/source URLs, Wayback replay links, and availability outcomes. Keep capture-level rows distinct from unique-post counts.
+- Provide a separate media library with visual previews, photo/video labels, related source/capture links when available, and existing package downloads.
 - Export the currently filtered archive rows as CSV.
-- Include an “Add another account” helper: accept a profile URL, generate/copy a clear Manus chat request, and explain that the user must paste it into the current Manus chat to run processing. Do not show a fake in-site crawl status.
-- Make source provenance and limitations visible: missing text, missing post dates, duplicate captures, and the difference between a searchable text index and an archive-only inventory.
-- Work on mobile and desktop, with stable routes for the archive and media views.
+- Accept a public X/Twitter profile URL directly in the website. Validate and submit it to a server-side Manus Open API task using the Wayback MCP connector available to that API task.
+- Show the task's real processing state in the website. On successful completion, ingest its structured results into persistent project data so the account's indexed records and available media appear in search and the media library.
+- Preserve unavailable captures as labeled gaps; do not invent post text or media.
+- Enforce server-side submission limits so anonymous or shared access cannot create unbounded tasks.
+- Keep source provenance and coverage limits visible. Work on mobile and desktop with stable routes for archive and media views.
 
 ## Verified source coverage at implementation time
 
 | Account | Archive rows | Readable text | Supplied post-date span | Recovered media |
-|---|---:|---:|---|---|
+|---|---:|---:|---|---:|
 | a7ubmama | 1,428 | 1,377 | 2025-03-09 to 2026-11-13 | 10 (9 photos, 1 video) |
 | ChoOcolateRamen | 7,517 | 6,363 | 2024-05-03 to 2025-06-23 | 299 (247 photos, 52 videos) |
 | swaglcious | 83 | 83 | 2026-08-12 to 2026-12-18 | 5 photos |
@@ -27,8 +29,11 @@ Build a searchable, Manus-managed home for the existing Wayback archive project.
 
 The media count refers to individually previewed recovered assets and excludes contact sheets. Archive row counts are not guaranteed unique-post totals. SSSOULJAWITCH_ is a capture inventory, not a searchable post-text collection.
 
-## Platform and integration boundaries
+## Integration and operational constraints
 
-The website is a static archive browser connected to the Manus-managed project. The active Wayback tools are available to the Manus agent in this task, not directly to page JavaScript; the new-account helper therefore prepares a request for the project's Manus chat rather than claiming that the website itself runs a Wayback crawl. Once the user sends that request in chat, Manus can process the URL and update the project data and media manifest.
-
-Do not add an unapproved API key, private MCP credentials, user login, database, or backend. Do not publish the site or change its publishing configuration. Treat the existing data as a snapshot, and do not invent content for unavailable captures.
+- The website backend must call Manus Open API; the API credential remains server-only. Visitors should not have to visit Manus or provide an API key.
+- Use the Wayback MCP only if it is available to Manus API-created tasks. Verify connector availability before starting archive jobs; if unavailable, show a clear setup error and do not silently switch to a different Wayback implementation.
+- Persist job status, ingested archive records, and returned media metadata in the managed project database. Treat the checked-in archive JSON and existing media manifest as the immutable baseline collection.
+- The project has approved one-way server and managed-database enablement. Development Preview and future published runtime share the same database; do not publish the site as part of this work.
+- Rate-limit account submissions and cap active/daily work. Avoid exposing API credentials, private Manus task data, or connector listings to browsers.
+- Public publishing/visibility and the final public-service quota policy remain separate owner-controlled decisions.

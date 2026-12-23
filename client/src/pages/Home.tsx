@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Archive, ArrowDownToLine, ArrowUpRight, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, ExternalLink, FileText, Search, Sparkles, X } from "lucide-react";
+import { Archive, ArrowDownToLine, ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, CircleHelp, ExternalLink, FileText, Search, Sparkles, X } from "lucide-react";
 import SiteHeader from "@/components/SiteHeader";
-import { ArchivePayload, ArchiveRecord, CollectionSummary, exportRecordsCsv, formatCapture, loadArchiveData, loadMediaData } from "@/lib/archive";
+import { ArchivePayload, ArchiveRecord, CollectionSummary, exportRecordsCsv, formatCapture, loadArchiveData, loadMediaData, refreshArchiveData } from "@/lib/archive";
 
 const PAGE_SIZE = 12;
+type ArchiveJobView = { id: string; handle: string; status: string; message: string; error?: string | null };
 
 function safePercent(part: number, whole: number) {
   return whole ? Math.round((part / whole) * 100) : 0;
@@ -21,12 +22,42 @@ export default function Home() {
   const [page, setPage] = useState(1);
   const [profileUrl, setProfileUrl] = useState("");
   const [requestMessage, setRequestMessage] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [job, setJob] = useState<ArchiveJobView | null>(null);
+  const [waybackAvailable, setWaybackAvailable] = useState<boolean | null>(null);
 
   useEffect(() => {
     loadArchiveData().then(setData).catch((reason: Error) => setError(reason.message));
     loadMediaData().then((media) => setMediaCount(media.assetCount)).catch(() => undefined);
+    fetch("/api/archive/capabilities").then((response) => response.ok ? response.json() : null).then((value) => setWaybackAvailable(Boolean(value?.waybackAvailable))).catch(() => setWaybackAvailable(false));
+    fetch("/api/archive/jobs").then((response) => response.ok ? response.json() : null).then((value) => {
+      const active = [...(value?.jobs ?? [])].reverse().find((item: ArchiveJobView) => ["running", "waiting"].includes(item.status));
+      if (active) setJob(active);
+    }).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (!job || ["completed", "failed"].includes(job.status)) return;
+    let active = true;
+    const check = async () => {
+      try {
+        const response = await fetch(`/api/archive/jobs/${encodeURIComponent(job.id)}`);
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || "Could not update archive job status.");
+        if (!active) return;
+        setJob(body.job);
+        if (body.job.status === "completed") {
+          const [archive, media] = await refreshArchiveData();
+          if (active) { setData(archive); setMediaCount(media.assetCount); setAccount(body.job.handle); }
+        }
+      } catch (reason) {
+        if (active) setRequestMessage(reason instanceof Error ? reason.message : "Could not update archive job status.");
+      }
+    };
+    void check();
+    const timer = window.setInterval(check, 12_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [job?.id, job?.status]);
 
   const collections = data?.collections ?? [];
   const filtered = useMemo(() => {
@@ -48,22 +79,19 @@ export default function Home() {
   const shown = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const selected = collections.find((item) => item.handle === account);
 
-  async function copyManusRequest() {
+  async function startArchiveJob() {
     setRequestMessage("");
-    setCopied(false);
+    setSubmitting(true);
     try {
-      const parsed = new URL(profileUrl.trim());
-      const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
-      if (!(["twitter.com", "x.com"].includes(host)) || !parsed.pathname.split("/").filter(Boolean)[0]) {
-        setRequestMessage("Enter a Twitter/X profile URL, for example https://x.com/account.");
-        return;
-      }
-      const request = `Please process this public Twitter/X profile for the Wayback Archive Explorer: ${parsed.origin}${parsed.pathname.replace(/\/$/, "")}\n\nFind its archived status URLs in the Wayback Machine, retrieve and index readable post text with capture timestamps and rendered snapshot links, collect the available photos/videos, and add the processed searchable records, media previews, and download package to the existing Wayback Archive Explorer project. Preserve unavailable captures as labeled gaps.`;
-      await navigator.clipboard.writeText(request);
-      setCopied(true);
-      setRequestMessage("Copied. Paste the request into this project’s Manus chat to run the lookup and add the results here.");
-    } catch {
-      setRequestMessage("Could not copy from this browser. Check the profile URL and clipboard permission, then try again.");
+      const response = await fetch("/api/archive/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ profileUrl }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Could not start the archive job.");
+      setJob(body.job);
+      setRequestMessage(`Manus is processing @${body.job.handle}. You can stay on this page; results will appear here when indexing finishes.`);
+    } catch (reason) {
+      setRequestMessage(reason instanceof Error ? reason.message : "Could not start the archive job.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -75,20 +103,20 @@ export default function Home() {
       <main className="page-wrap">
         <section className="hero-row">
           <div>
-            <div className="eyebrow"><span className="eyebrow-tick" /> WAYBACK RESEARCH DESK <span className="eyebrow-muted">· 4 ACCOUNTS</span></div>
+            <div className="eyebrow"><span className="eyebrow-tick" /> WAYBACK RESEARCH DESK <span className="eyebrow-muted">· {collections.length} ACCOUNTS</span></div>
             <h1>Records, <em>reconstructed.</em></h1>
             <p className="hero-deck">Search preserved posts, compare capture dates, and follow the source back to its Wayback snapshot.</p>
           </div>
-          <div className="hero-note"><span className="note-icon"><Archive size={17} /></span><div><strong>Project archive snapshot</strong><span>Local indexes · not a live Wayback crawl</span></div></div>
+          <div className="hero-note"><span className="note-icon"><Archive size={17} /></span><div><strong>Project archive index</strong><span>Saved records plus Manus-processed additions</span></div></div>
         </section>
 
         {error && <div className="error-banner" role="alert">{error}</div>}
         {!data ? <div className="loading-line">Loading archive index…</div> : <>
           <section className="stats-strip" aria-label="Archive summary">
-            <div className="stat-cell"><span>ARCHIVE ROWS</span><strong>{totals?.rows.toLocaleString()}</strong><small>Across four account collections</small></div>
+            <div className="stat-cell"><span>ARCHIVE ROWS</span><strong>{totals?.rows.toLocaleString()}</strong><small>Across {collections.length} account collections</small></div>
             <div className="stat-cell"><span>READABLE POST TEXT</span><strong>{totals?.text.toLocaleString()}</strong><small>Searchable text records</small></div>
             <div className="stat-cell"><span>RECOVERED MEDIA</span><strong>{mediaCount.toLocaleString()}</strong><small>Photos and video files · 3 packages</small></div>
-            <div className="stat-cell stat-callout"><span>COLLECTION NOTES</span><strong>4 <small>accounts</small></strong><small>One capture inventory has no text index</small></div>
+            <div className="stat-cell stat-callout"><span>COLLECTION NOTES</span><strong>{collections.length} <small>accounts</small></strong><small>Some captures may not include readable text</small></div>
           </section>
 
           <section className="catalog-layout">
@@ -101,12 +129,14 @@ export default function Home() {
               <div className="rail-note"><CircleHelp size={15} /><span>Counts reflect source rows; some URLs have multiple archived captures.</span></div>
               <div className="account-request">
                 <div className="request-heading"><Sparkles size={15} /><span>ADD AN ACCOUNT</span></div>
-                <p>Ask Manus to process another public X/Twitter archive and add it to this index.</p>
+                <p>Run a Wayback archive search with Manus and add the results to this index.</p>
                 <label className="sr-only" htmlFor="profile-link">Twitter or X profile link</label>
-                <input id="profile-link" className="request-input" value={profileUrl} onChange={(e) => { setProfileUrl(e.target.value); setCopied(false); setRequestMessage(""); }} placeholder="https://x.com/account" />
-                <button className="request-button" onClick={copyManusRequest} disabled={!profileUrl.trim()}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Request copied" : "Copy Manus request"}</button>
-                {requestMessage && <p className={copied ? "request-status success" : "request-status"} role="status">{requestMessage}</p>}
-                <small className="request-footnote">Paste the copied request into this project’s Manus chat. The page does not start a crawl by itself.</small>
+                <input id="profile-link" className="request-input" value={profileUrl} onChange={(e) => { setProfileUrl(e.target.value); setRequestMessage(""); }} placeholder="https://x.com/account" />
+                <button className="request-button" onClick={startArchiveJob} disabled={!profileUrl.trim() || submitting || waybackAvailable === false || job?.status === "running" || job?.status === "waiting"}>{submitting ? "Starting Manus…" : "Start archive search"}</button>
+                {waybackAvailable === false && <p className="request-status" role="status">The Wayback MCP is not available to website-triggered Manus tasks right now.</p>}
+                {requestMessage && <p className={`request-status ${job?.status === "completed" ? "success" : ""}`} role="status">{requestMessage}</p>}
+                {job && <small className="request-footnote">Job for @{job.handle}: {job.status}. {job.status === "waiting" ? "This task needs attention." : job.message}</small>}
+                <small className="request-footnote">Manus runs in the background; stay here to see the status and search completed results.</small>
               </div>
             </aside>
 
