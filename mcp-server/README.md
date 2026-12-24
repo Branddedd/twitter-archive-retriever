@@ -1,6 +1,6 @@
 # Twitter Archive Retriever MCP
 
-A local, provider-neutral Model Context Protocol server for indexing public X/Twitter status captures from the Internet Archive Wayback Machine. It runs over stdio, so an MCP-capable desktop or CLI assistant starts the server on the user's computer. It does not call Manus or send target data to a Manus API.
+A local, provider-neutral Model Context Protocol server for indexing public X/Twitter status captures from the Internet Archive Wayback Machine. It runs over stdio, so an MCP-capable desktop or CLI assistant starts the server on the user's computer. It queries the Internet Archive directly and keeps the index in local SQLite.
 
 It may find posts captured while an account was public even if they were later deleted or the account later became private or deactivated. It cannot access posts that were private when published, and archive coverage is incomplete.
 

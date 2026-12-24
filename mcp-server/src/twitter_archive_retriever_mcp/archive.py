@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import html
+import json
 import os
 import re
 import sqlite3
@@ -47,6 +48,82 @@ def status_id_from_url(original_url: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _extract_json_capture(original_url: str, timestamp: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    tweet = payload.get("data")
+    if not isinstance(tweet, dict):
+        return None
+
+    note = tweet.get("note_tweet")
+    note_text = note.get("text", "") if isinstance(note, dict) else ""
+    text = str(note_text or tweet.get("text") or tweet.get("full_text") or "").strip()
+    status_id = str(tweet.get("id") or status_id_from_url(original_url) or "")
+    author_id = str(tweet.get("author_id") or "")
+    includes = payload.get("includes") if isinstance(payload.get("includes"), dict) else {}
+    users = includes.get("users", [])
+    author = next((user for user in users if isinstance(user, dict) and str(user.get("id", "")) == author_id), {})
+    username = str(author.get("username", ""))
+
+    attachments = tweet.get("attachments") if isinstance(tweet.get("attachments"), dict) else {}
+    media_keys = set(attachments.get("media_keys", []))
+    media_entries = []
+    entities = tweet.get("entities") if isinstance(tweet.get("entities"), dict) else {}
+    if isinstance(entities.get("media"), list):
+        media_entries.extend(item for item in entities["media"] if isinstance(item, dict))
+    included_media = includes.get("media", [])
+    if isinstance(included_media, list):
+        media_entries.extend(
+            item for item in included_media
+            if isinstance(item, dict) and (not media_keys or item.get("media_key") in media_keys)
+        )
+
+    candidates: list[tuple[str, str]] = []
+    for item in media_entries:
+        media_type = str(item.get("type") or item.get("media_type") or "").lower()
+        if media_type in {"video", "animated_gif", "gif"}:
+            video_info = item.get("video_info") if isinstance(item.get("video_info"), dict) else {}
+            variants = video_info.get("variants", item.get("variants", []))
+            variants = [v for v in variants if isinstance(v, dict) and v.get("url")]
+            mp4_variants = [v for v in variants if "mp4" in str(v.get("content_type", "")).lower()]
+            chosen = max(mp4_variants or variants, key=lambda v: int(v.get("bitrate", 0) or 0), default={})
+            if chosen.get("url"):
+                candidates.append((str(chosen["url"]), "video" if media_type == "video" else "gif"))
+            preview = item.get("preview_image_url") or item.get("media_url_https") or item.get("media_url")
+            if preview:
+                candidates.append((str(preview), "photo"))
+        else:
+            image = item.get("media_url_https") or item.get("media_url") or item.get("url") or item.get("preview_image_url")
+            if image:
+                candidates.append((str(image), "photo"))
+
+    media: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for raw_url, suggested_kind in candidates:
+        parsed = urlparse(raw_url)
+        host = (parsed.hostname or "").lower()
+        if host not in MEDIA_HOSTS and not host.endswith(".twimg.com"):
+            continue
+        if raw_url in seen:
+            continue
+        seen.add(raw_url)
+        media.append({
+            "kind": suggested_kind,
+            "original_url": raw_url,
+            "wayback_url": wayback_url(timestamp, raw_url, "id_"),
+        })
+
+    return {
+        "post_id": status_id,
+        "text": text,
+        "post_date": str(tweet.get("created_at") or ""),
+        "capture_timestamp": timestamp,
+        "original_url": original_url,
+        "wayback_url": wayback_url(timestamp, original_url),
+        "title": f"@{username}" if username else "",
+        "media": media,
+        "text_available": bool(text),
+    }
+
+
 def wayback_url(timestamp: str, original_url: str, modifier: str = "") -> str:
     return f"{WAYBACK_ROOT}{timestamp}{modifier}/{original_url}"
 
@@ -73,6 +150,15 @@ def _meta(soup: BeautifulSoup, *selectors: tuple[str, str]) -> str:
 
 def extract_capture(original_url: str, timestamp: str, html_text: str) -> dict[str, Any]:
     """Extract what is present in one archived HTML response; never infer missing text."""
+    try:
+        payload = json.loads(html_text)
+    except (TypeError, json.JSONDecodeError):
+        payload = None
+    if isinstance(payload, dict):
+        json_result = _extract_json_capture(original_url, timestamp, payload)
+        if json_result is not None:
+            return json_result
+
     soup = BeautifulSoup(html_text, "html.parser")
     text = _meta(
         soup,
@@ -227,13 +313,13 @@ class ArchiveStore:
 
 async def _get_cdx_rows(client: httpx.AsyncClient, handle: str, domain: str) -> list[dict[str, str]]:
     params = {
-        "url": f"{domain}/{handle}/status/*",
+        "url": f"https://{domain}/{handle}/status/*",
         "output": "json",
         "fl": "timestamp,original,statuscode,mimetype,digest",
-        "filter": "statuscode:200",
         "collapse": "urlkey",
         "limit": str(MAX_CDX_ROWS_PER_DOMAIN),
     }
+    last_error: Exception | None = None
     for attempt in range(3):
         try:
             response = await client.get(CDX_ENDPOINT, params=params)
@@ -245,12 +331,12 @@ async def _get_cdx_rows(client: httpx.AsyncClient, handle: str, domain: str) -> 
                     continue
             response.raise_for_status()
             return parse_cdx_json(response.json())
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError) as exc:
+            last_error = exc
             if attempt < 2:
                 await asyncio.sleep(RETRY_DELAYS[attempt])
                 continue
-            return []
-    return []
+    raise RuntimeError(f"Wayback CDX query failed for {params['url']}: {last_error}") from last_error
 
 
 async def discover_statuses(client: httpx.AsyncClient, handle: str) -> list[dict[str, str]]:
