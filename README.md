@@ -1,6 +1,6 @@
 # Twitter Archive Retriever
 
-Twitter Archive Retriever is a web app that uses a configured Wayback Machine MCP connector to find and index archived X/Twitter posts. Enter a username or profile URL to search recovered text, filter by keywords, export results, and browse available media. The indexed public archive can also support content analysis, while retaining the original capture links and timestamps for context.
+Twitter Archive Retriever offers a Manus-backed web app and a separate local MCP server for MCP-capable AI clients. The MCP server lets a user's chosen assistant index publicly archived X/Twitter posts, search recovered text, and list media references while preserving capture and source links.
 
 Posts captured while an account was public may remain recoverable even if the posts were later deleted or the account was later deactivated or made private. Recovery is not guaranteed or complete: the app can only return material Wayback captured that remains retrievable. It cannot access posts that were private when published or content that was never archived.
 
@@ -49,11 +49,13 @@ The repository includes a baseline dataset for four account collections. Counts 
 
 The data files and preview media are part of this repository. Anyone who can access the repository can access those files. Review them before changing the repository's visibility.
 
-## Wayback MCP integration
+## Use with AI clients
 
-This project is a web application, not a standalone MCP server. Its backend calls the Manus Open API, checks for the configured **Wayback Machine** MCP connector, and attaches that connector to each archive task. It does not silently switch to another Wayback retrieval method when the connector is unavailable.
+The repository includes a local stdio MCP server in [`mcp-server/`](mcp-server/README.md). It queries public Wayback CDX and replay pages directly, stores its index in a local SQLite database, and does not require a Manus API key. See the [MCP setup guide](mcp-server/README.md) for Claude, Gemini CLI, OpenAI Codex CLI, and ChatGPT desktop configuration.
 
-For details about the connector's MCP tools and prompts, see [`lakshyamehta03/wayback-machine-mcp`](https://github.com/lakshyamehta03/wayback-machine-mcp).
+The website remains a separate integration: its backend calls the Manus Open API and attaches the configured **Wayback Machine** MCP connector to archive tasks. The local server and website use different retrieval paths.
+
+For an example of a Wayback MCP server's tool and client setup, see [`lakshyamehta03/wayback-machine-mcp`](https://github.com/lakshyamehta03/wayback-machine-mcp).
 
 ## Run and check the app
 
@@ -65,7 +67,7 @@ pnpm install
 pnpm dev
 ```
 
-The archive-job workflow also needs a server-side `MANUS_OPEN_API_KEY`, a database connection, and a Manus API identity that can use the Wayback Machine MCP connector. Configure credentials in the deployment environment; do not commit keys to this repository. The current Manus Webdev project stores the API key as a server-side secret.
+The website's archive-job workflow needs a server-side `MANUS_OPEN_API_KEY`, a database connection, and a Manus API identity that can use the Wayback Machine MCP connector. Configure credentials in the deployment environment; do not commit keys to this repository. The local MCP server does not use this key.
 
 Useful commands:
 

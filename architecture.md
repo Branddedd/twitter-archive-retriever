@@ -24,6 +24,10 @@ The three existing media packages remain in Manus public project object storage 
 4. Once the API task has stopped and no background job remains, server reads its structured-output result, validates it, and idempotently persists collection, archive rows, and media metadata.
 5. Archive and media loaders combine persisted additions with the original project snapshot. All existing search, filters, links, previews, and CSV export continue to work across both.
 
+## Optional provider-neutral MCP server
+
+The repository also includes `mcp-server/`, a local stdio MCP package for users who want to connect their own MCP-capable AI client. It is independent from the website and does not call Manus. It queries Internet Archive CDX and replay endpoints, extracts available text and media references, and stores results in a per-user SQLite database. Tools expose bounded account indexing, local keyword search, media listing, and collection summaries. Coverage is best-effort and limited to public captures Wayback still serves; direct CDX access must not replace the website's Manus-plus-Wayback-connector flow.
+
 ## Design direction (retained)
 
 - **Design movement:** Contemporary digital humanities archive—quietly editorial, but built for repeated search rather than passive reading.

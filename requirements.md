@@ -2,7 +2,7 @@
 
 ## Product goal
 
-Provide a Manus-managed Wayback archive service that people can use entirely through the website. They can search the four existing collections, browse recovered media, and submit another public X/Twitter account from the site. Manus performs the requested archive work behind the scenes; the visitor does not need to open Manus chat or copy a prompt.
+Provide two ways to use the Twitter archive workflow: a Manus-managed website and a separate local MCP server that lets users connect their own MCP-capable AI client. The website continues to search the four existing collections, browse media, and submit public X/Twitter accounts. The MCP package independently indexes public Wayback captures and searches them locally.
 
 ## In-scope behavior
 
@@ -12,6 +12,7 @@ Provide a Manus-managed Wayback archive service that people can use entirely thr
 - Provide a separate media library with visual previews, photo/video labels, related source/capture links when available, and existing package downloads.
 - Export the currently filtered archive rows as CSV.
 - Accept a public X/Twitter username by itself (optionally prefixed with `@`) or a profile URL. Normalize it to `https://twitter.com/{username}` and submit it to a server-side Manus Open API task using the Wayback MCP connector available to that API task.
+- Provide a separate local stdio MCP server with tools to index bounded sets of public Wayback X/Twitter captures, search locally indexed post text, list media references, and report collection counts. It uses the Internet Archive CDX and replay endpoints directly and stores its index in a local SQLite database.
 - Show the task's real processing state in the website. On successful completion, ingest its structured results into persistent project data so the account's indexed records and available media appear in search and the media library.
 - Preserve unavailable captures as labeled gaps; do not invent post text or media.
 - Retry transient Wayback retrieval failures by refreshing or reopening the capture for up to two additional attempts before marking it unavailable. If a failed URL contains `*`, also try it without the asterisk; do not retry indefinitely.
@@ -34,6 +35,7 @@ The media count refers to individually previewed recovered assets and excludes c
 
 - The website backend must call Manus Open API; the API credential remains server-only. Visitors should not have to visit Manus or provide an API key.
 - Use the Wayback MCP only if it is available to Manus API-created tasks. Verify connector availability before starting archive jobs; if unavailable, show a clear setup error and do not silently switch to a different Wayback implementation.
+- Keep the local MCP server's direct Internet Archive requests separate from the website routes. The local package does not require Manus credentials and must not be described as accessing private-at-publication content or guaranteeing complete account histories.
 - Persist job status, ingested archive records, and returned media metadata in the managed project database. Treat the checked-in archive JSON and existing media manifest as the immutable baseline collection.
 - The project has approved one-way server and managed-database enablement. Development Preview and future published runtime share the same database; do not publish the site as part of this work.
 - Rate-limit account submissions and cap active/daily work. Avoid exposing API credentials, private Manus task data, or connector listings to browsers.

@@ -1,6 +1,12 @@
 # Dependencies
 **/node_modules
+**/.venv/
 .pnpm-store/
+
+# Python caches
+**/__pycache__/
+**/.pytest_cache/
+*.py[cod]
 
 # Build outputs
 dist/
